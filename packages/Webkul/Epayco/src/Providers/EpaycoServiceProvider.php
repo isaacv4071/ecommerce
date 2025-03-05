@@ -11,6 +11,7 @@ class EpaycoServiceProvider extends ServiceProvider
     {
         $this->registerConfig();
         $this->registerRoutes();
+        $this->registerViews();
     }
 
     public function register()
@@ -42,5 +43,13 @@ class EpaycoServiceProvider extends ServiceProvider
         $router->group(['middleware' => ['web']], function ($router) {
             require dirname(__DIR__) . '/Routes/web.php';
         });
+    }
+
+    /**
+     * Registra las vistas del paquete ePayco.
+     */
+    protected function registerViews()
+    {
+        $this->loadViewsFrom(dirname(__DIR__) . '/Resources/views', 'epayco');
     }
 }

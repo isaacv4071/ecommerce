@@ -60,7 +60,6 @@
         </div>
 
         @pushOnce('scripts')
-        <script type="text/javascript" src="https://checkout.epayco.co/checkout.js"></script>
         <script
             type="text/x-template"
             id="v-checkout-template">
@@ -108,15 +107,8 @@
                         >
                             <template v-if="cart.payment_method == 'epayco'">
                                 {!! view_render_event('bagisto.shop.checkout.onepage.summary.epayco.before') !!}
-
-                                <!-- Botón de ePayco -->
-                                <button
-                                    class="primary-button w-max rounded-2xl bg-yellow-500 px-11 py-3 max-md:mb-4 max-md:w-full max-md:max-w-full max-md:rounded-lg max-sm:py-1.5"
-                                    @click="payWithEpayco"
-                                >
-                                    {{ __('Pagar con ePayco') }}
-                                </button>
-
+                                @include('epayco::components.epayco-button')
+                                <v-epayco-button/>
                                 {!! view_render_event('bagisto.shop.checkout.onepage.summary.epayco.after') !!}
                             </template>
 
@@ -161,9 +153,6 @@
                         paymentMethods: null,
 
                         canPlaceOrder: false,
-                        
-                        publicKey: "{{ core()->getConfigData('sales.payment_methods.epayco.public_key') }}",
-                        testMode: "{{ core()->getConfigData('sales.payment_methods.epayco.test_mode') == 1 ? 'true' : 'false' }}",
                     }
                 },
 
@@ -245,34 +234,6 @@
                                 });
                             });
                     },
-
-                    payWithEpayco() {
-                        const handler = ePayco.checkout.configure({
-                            key: this.publicKey,
-                            test: this.testMode, // Cambiar a false en producción
-                        });
-
-                        const grandTotal = parseFloat(this.cart.grand_total.toString().replace(/,/g, '')).toFixed(2);
-                        const uniqueInvoice = "Pedido-" + this.cart.id + "-" + Math.floor(Math.random() * 100000);
-
-                        handler.open({
-                            external: "false",
-                            amount: grandTotal,  // Asegurar que sea string
-                            currency: "COP",
-                            name: "Compra en {{ config('app.name') }}",
-                            description: "Pago seguro con ePayco",
-                            invoice: uniqueInvoice,
-                            response: "{{ route('shop.checkout.onepage.success') }}",
-                            confirmation: "{{ route('epayco.confirmation') }}",
-                            country: "CO",
-                            lang: "es",
-                            tax_base: (grandTotal * 0.81).toFixed(2),  // Base imponible (ejemplo 81% del total)
-                            tax: (grandTotal * 0.19).toFixed(2),  // IVA (ejemplo 19% del total)
-                            tax_ico: "0",
-                            response: "{{ route('shop.checkout.onepage.success') }}",
-                            confirmation: "{{ route('epayco.confirmation') }}",
-                        });
-                    }
 
                 },
             });
