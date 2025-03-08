@@ -55,17 +55,15 @@
                         test: this.testMode,
                     });
 
-                    // Genera un invoice único combinando el prefijo del backend y un número aleatorio
-                    const invoice = `${this.checkoutConfig.invoice_prefix}${Math.floor(Math.random() * 100000)}`;
-
                     handler.open({
                         external: this.checkoutConfig.external,
                         amount: this.checkoutConfig.amount,
                         currency: this.checkoutConfig.currency,
                         name: this.checkoutConfig.name,
                         description: this.checkoutConfig.description,
-                        invoice: invoice,
+                        invoice: this.checkoutConfig.invoice,
                         response: this.checkoutConfig.response,
+                        rejected: this.checkoutConfig.rejected,
                         confirmation: this.checkoutConfig.confirmation,
                         country: this.checkoutConfig.country,
                         lang: this.checkoutConfig.lang,

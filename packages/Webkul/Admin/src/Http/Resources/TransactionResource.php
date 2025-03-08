@@ -25,6 +25,7 @@ class TransactionResource extends JsonResource
                 'paid'      => '<span class="label-active">'.ucfirst($this->status).'</span>',
                 'pending'   => '<span class="label-pending">'.ucfirst($this->status).'</span>',
                 'completed' => '<span class="label-completed">'.ucfirst($this->status).'</span>',
+                'pending_payment' => '<span class="label-pending_payment">'.ucfirst($this->status).'</span>',
             },
             'created_at'      => $this->created_at->format('d M Y'),
         ];

@@ -8,8 +8,5 @@ class Epayco extends Payment
 {
     protected $code = 'epayco';
 
-    public function getRedirectUrl()
-    {
-        return '#';
-    }
+    public function getRedirectUrl(){}
 }
