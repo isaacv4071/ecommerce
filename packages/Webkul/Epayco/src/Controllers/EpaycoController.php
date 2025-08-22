@@ -8,22 +8,27 @@ use Webkul\Checkout\Facades\Cart;
 use Webkul\Sales\Repositories\OrderRepository;
 use Webkul\Sales\Repositories\InvoiceRepository;
 use Webkul\Sales\Repositories\OrderTransactionRepository;
+use Webkul\Sales\Repositories\OrderItemRepository;
 use Webkul\Sales\Transformers\OrderResource;
+use Illuminate\Support\Facades\Event;
 
 class EpaycoController extends Controller
 {
     protected OrderRepository $orderRepository;
     protected InvoiceRepository $invoiceRepository;
     protected OrderTransactionRepository $orderTransactionRepository;
+    protected OrderItemRepository $orderItemRepository;
 
     public function __construct(
         OrderRepository $orderRepository,
         InvoiceRepository $invoiceRepository,
-        OrderTransactionRepository $orderTransactionRepository
+        OrderTransactionRepository $orderTransactionRepository,
+        OrderItemRepository $orderItemRepository
     ) {
         $this->orderRepository              = $orderRepository;
         $this->invoiceRepository            = $invoiceRepository;
         $this->orderTransactionRepository   = $orderTransactionRepository;
+        $this->orderItemRepository = $orderItemRepository;
     }
 
     /**
@@ -38,37 +43,92 @@ class EpaycoController extends Controller
             return response()->json(['message' => 'No hay carrito activo.'], 404);
         }
 
-        // Crear la orden ANTES de enviar a ePayco
-        $data = (new OrderResource($cart))->jsonSerialize();
-        $order = $this->orderRepository->create($data);
+        // Obtener los datos actualizados del carrito usando el resource de Order
+        $currentCartData = (new OrderResource($cart))->jsonSerialize();
 
-        // Guardamos el ID de la orden en sesión para usarlo después
+        // Intentar recuperar la orden desde la sesión, para evitar duplicados
+        $order = null;
+        $sessionKey = 'cart_' . $cart->id . '_order';
+        $orderIdFromSession = session()->get($sessionKey);
+
+        if ($orderIdFromSession) {
+            $order = $this->orderRepository->find($orderIdFromSession);
+        }
+
+        // Si no se encontró en la sesión, buscar en la base de datos una orden asociada al carrito
+        if (!$order) {
+            $order = $this->orderRepository->findOneWhere(['cart_id' => $cart->id]);
+        }
+
+        // Si se encuentra una orden, se actualiza con los datos actuales del carrito;
+        // de lo contrario, se crea y se guarda su ID en la sesión.
+        if ($order) {
+            $order = $this->orderRepository->update($currentCartData, $order->id);
+        } else {
+            $order = $this->orderRepository->create($currentCartData);
+            session()->put($sessionKey, $order->id);
+        }
+
+        // Sincronizar los ítems de la orden con los ítems actuales del carrito.
+        // Se elimina la información actual y se vuelven a crear los registros.
+        if (isset($currentCartData['items']) && count($currentCartData['items'])) {
+            // Se eliminan los ítems existentes asociados a la orden usando el repositorio
+            $this->orderItemRepository->deleteWhere(['order_id' => $order->id]);
+
+            // Se recorren los ítems del carrito y se crean nuevos ítems en la orden
+            foreach ($currentCartData['items'] as $item) {
+                Event::dispatch('checkout.order.orderitem.save.before', $item);
+
+                $orderItem = $this->orderItemRepository->create(array_merge($item, ['order_id' => $order->id]));
+
+                // En caso de que el ítem tenga hijos (productos compuestos, por ejemplo), se recrean también.
+                if (!empty($item['children'])) {
+                    foreach ($item['children'] as $child) {
+                        $this->orderItemRepository->create(array_merge($child, [
+                            'order_id'  => $order->id,
+                            'parent_id' => $orderItem->id,
+                        ]));
+                    }
+                }
+
+                // Se gestiona el inventario según la lógica definida en el repositorio de ítems
+                $this->orderItemRepository->manageInventory($orderItem);
+
+                // Se guardan los links descargables, en caso de ser un producto descargable
+                //$this->downloadableLinkPurchasedRepository->saveLinks($orderItem, 'available');
+
+                Event::dispatch('checkout.order.orderitem.save.after', $orderItem);
+            }
+        }
+
+        // Se guarda el ID de la orden en la sesión para utilizarlo en el flujo de ePayco
         session()->put('epayco_order_id', $order->id);
 
+        // Configuración del checkout para ePayco
         $amount = (float) $cart->grand_total;
         $amountFormatted = number_format($amount, 2, '.', '');
         $taxBase = number_format($amount * 0.81, 2, '.', '');
         $tax     = number_format($amount * 0.19, 2, '.', '');
 
-        // Se genera un invoice único que incluya el id de la orden y un valor único
+        // Se genera un invoice único con el formato "Pedido-{order_id}-{unique}"
         $invoice = 'Pedido-' . $order->id . '-' . uniqid();
 
         return response()->json([
-            'external'       => "false",
-            'currency'       => "COP",
-            'name'           => "Compra en " . config('app.name'),
-            'description'    => "Pago seguro con ePayco",
-            'invoice'        => $invoice,
-            'response'       => route('epayco.success'),
-            'rejected'       => route('epayco.rejected'),
-            'confirmation'   => 'https://46bd-2800-e6-4010-9461-21f6-d631-d479-dbf8.ngrok-free.app/confirmation',
-            'country'        => "CO",
-            'lang'           => "es",
-            'tax_base'       => $taxBase,
-            'tax'            => $tax,
-            'tax_ico'        => "0",
-            'amount'         => $amountFormatted,
-            'cart_id'        => $cart->id,
+            'external'     => "false",
+            'currency'     => "COP",
+            'name'         => "Compra en " . config('app.name'),
+            'description'  => "Pago seguro con ePayco",
+            'invoice'      => $invoice,
+            'response'     => route('epayco.success'),
+            'rejected'     => route('epayco.rejected'),
+            'confirmation' => 'https://9485-191-108-134-173.ngrok-free.app/epayco/confirmation', // Se recomienda utilizar un valor de config.
+            'country'      => "CO",
+            'lang'         => "es",
+            'tax_base'     => $taxBase,
+            'tax'          => $tax,
+            'tax_ico'      => "0",
+            'amount'       => $amountFormatted,
+            'cart_id'      => $cart->id,
         ]);
     }
 
@@ -109,7 +169,7 @@ class EpaycoController extends Controller
      *
      * Primero se valida que la respuesta (x_response) sea "Aceptada" o "Rechazada". 
      * Luego se utiliza el invoice recibido (con el formato "Pedido-{order_id}-{unique}") para localizar la orden,
-     * se crea una factura con estado "paid" o "not_paid" en función del resultado,
+     * se crea una factura con estado "paid" o "pending" en función del resultado,
      * y posteriormente se registra la transacción utilizando el repositorio OrderTransactionRepository.
      *
      * Este método se invoca desde el endpoint 'epayco.confirmation' y no altera los métodos preexistentes.
