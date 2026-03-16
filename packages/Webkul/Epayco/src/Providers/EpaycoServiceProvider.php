@@ -12,11 +12,21 @@ class EpaycoServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerRoutes();
         $this->registerViews();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                \Webkul\Epayco\Console\Commands\SyncPendingOrders::class,
+            ]);
+        }
     }
 
     public function register()
     {
         $this->registerConfig();
+
+        $this->app->singleton(\Webkul\Epayco\Services\EpaycoService::class, function ($app) {
+            return new \Webkul\Epayco\Services\EpaycoService();
+        });
     }
     
     /**

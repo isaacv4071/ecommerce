@@ -882,6 +882,56 @@
                     </x-slot>
                 </x-admin::accordion>
 
+                <!-- ePayco Transactions -->
+                @if ($order->payment->method === 'epayco')
+                    <x-admin::accordion>
+                        <x-slot:header>
+                            <p class="p-2.5 text-base font-semibold text-gray-600 dark:text-gray-300">
+                                Transacciones de ePayco
+                            </p>
+                        </x-slot>
+
+                        <x-slot:content>
+                            @forelse ($order->transactions as $transaction)
+                                <div class="grid gap-y-2.5">
+                                    <div>
+                                        <p class="font-semibold text-gray-800 dark:text-white">
+                                            ID Transacción: {{ $transaction->transaction_id }}
+                                        </p>
+
+                                        <p class="text-gray-600 dark:text-gray-300">
+                                            {{ core()->formatDate($transaction->created_at, 'd M, Y H:i:s a') }}
+                                        </p>
+
+                                        <p class="mt-4 font-semibold text-gray-800 dark:text-white">
+                                            Estado ePayco
+                                        </p>
+
+                                        <p class="text-gray-600 dark:text-gray-300">
+                                            {{ strtoupper($transaction->status) }}
+                                        </p>
+                                        
+                                        @php $responseData = json_decode($transaction->response_data, true); @endphp
+                                        @if($responseData)
+                                            <p class="mt-4 font-semibold text-gray-800 dark:text-white">
+                                                Banco / Medio
+                                            </p>
+                                            <p class="text-gray-600 dark:text-gray-300">
+                                                {{ $responseData['x_bank_name'] ?? 'N/A' }}
+                                            </p>
+                                        @endif
+                                    </div>
+                                </div>
+                                <span class="mb-4 mt-4 block w-full border-b dark:border-gray-800"></span>
+                            @empty
+                                <p class="text-gray-600 dark:text-gray-300">
+                                    No se encontraron transacciones.
+                                </p>
+                            @endforelse
+                        </x-slot>
+                    </x-admin::accordion>
+                @endif
+
                 {!! view_render_event('bagisto.admin.sales.order.right_component.after', ['order' => $order]) !!}
             </div>
         </div>

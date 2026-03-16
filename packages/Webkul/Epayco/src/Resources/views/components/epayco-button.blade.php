@@ -3,8 +3,10 @@
         <button
             class="primary-button w-max rounded-2xl bg-yellow-500 px-11 py-3 max-md:mb-4 max-md:w-full max-md:max-w-full max-md:rounded-lg max-sm:py-1.5"
             @click="payWithEpayco"
+            :disabled="isProcessing"
         >
-            Pagar con ePayco
+            <span v-if="isProcessing">Procesando...</span>
+            <span v-else>Pagar con ePayco</span>
         </button>
     </script>
 
@@ -17,6 +19,7 @@
                     checkoutConfig: null,
                     publicKey: "{{ core()->getConfigData('sales.payment_methods.epayco.public_key') }}",
                     testMode: "{{ core()->getConfigData('sales.payment_methods.epayco.test_mode') == 1 ? 'true' : 'false' }}",
+                    isProcessing: false,
                 };
             },
 
@@ -50,6 +53,8 @@
                         return;
                     }
 
+                    this.isProcessing = true;
+
                     const handler = ePayco.checkout.configure({
                         key: this.publicKey,
                         test: this.testMode,
@@ -70,6 +75,10 @@
                         tax_base: this.checkoutConfig.tax_base,
                         tax: this.checkoutConfig.tax,
                         tax_ico: this.checkoutConfig.tax_ico,
+                        // Al cerrar el modal, reactivamos el botón por si el usuario canceló
+                        closed: () => {
+                            this.isProcessing = false;
+                        }
                     });
                 }
             }

@@ -63,6 +63,17 @@
 			<p class="text-2xl font-medium max-md:text-base">
 				@lang('shop::app.checkout.success.thanks')
 			</p>
+
+			@if (session('epayco_transaction'))
+				<div class="rounded-lg bg-zinc-100 p-6 text-center shadow-sm">
+					<h3 class="mb-2 text-lg font-semibold">Detalles del Pago (ePayco)</h3>
+					<p class="text-sm text-zinc-600"><strong>Referencia:</strong> {{ session('epayco_transaction')['ref'] }}</p>
+					<p class="text-sm text-zinc-600"><strong>Estado:</strong> {{ session('epayco_transaction')['status'] }}</p>
+					@if (session('epayco_transaction')['bank'])
+						<p class="text-sm text-zinc-600"><strong>Banco/Medio:</strong> {{ session('epayco_transaction')['bank'] }}</p>
+					@endif
+				</div>
+			@endif
 			
 			<p class="text-xl text-zinc-500 max-md:text-center max-md:text-xs">
 				@if (! empty($order->checkout_message))
